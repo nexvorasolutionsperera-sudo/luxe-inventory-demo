@@ -10,11 +10,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+<<<<<<< HEAD
 /**
  * Demo inventory API. Stock is kept in memory for the demo; in the real design
  * the hot counters live in Azure Cache for Redis (atomic DECR) and Cosmos DB is
  * the durable record.
  */
+=======
+>>>>>>> 19ff639f0206c7a3744013a165db2997157d7d5a
 @RestController
 @RequestMapping("/inventory")
 public class InventoryController {
