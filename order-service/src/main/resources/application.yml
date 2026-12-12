@@ -1,5 +1,5 @@
 server:
-  port: 8080
+  port: ${PORT:8080}
   shutdown: graceful
 spring:
   datasource:
@@ -12,6 +12,7 @@ spring:
       ddl-auto: update   # for the case study only; use Flyway in production
 app:
   queue-url: ${ORDER_QUEUE_URL:}
+  inventory-url: ${INVENTORY_URL:http://localhost:8080}
 management:
   endpoints:
     web:

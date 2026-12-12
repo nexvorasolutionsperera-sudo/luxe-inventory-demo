@@ -9,14 +9,18 @@ import java.util.Optional;
 public class OrderService {
     private final OrderRepository repository;
     private final ApplicationEventPublisher events;
+    private final InventoryClient inventory;
 
-    public OrderService(OrderRepository repository, ApplicationEventPublisher events) {
+    public OrderService(OrderRepository repository, ApplicationEventPublisher events,
+                        InventoryClient inventory) {
         this.repository = repository;
         this.events = events;
+        this.inventory = inventory;
     }
 
     @Transactional
     public Order create(CreateOrderRequest request) {
+        inventory.reserve(request.productId());
         Order order = repository.save(new Order(request.productId(), request.quantity()));
         events.publishEvent(new OrderCreated(order.getId(), order.getProductId(), order.getQuantity()));
         return order;

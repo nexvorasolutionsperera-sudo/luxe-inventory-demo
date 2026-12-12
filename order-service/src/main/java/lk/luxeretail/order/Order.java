@@ -18,7 +18,7 @@ public class Order {
     public Order(String productId, int quantity) {
         this.productId = productId;
         this.quantity = quantity;
-        this.status = "PENDING";
+        this.status = "CONFIRMED";
         this.createdAt = Instant.now();
     }
 

@@ -1,7 +1,6 @@
 package lk.luxeretail.order;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,7 +23,7 @@ public class SqsOrderPublisher {
     }
 
     @TransactionalEventListener
-    public void publish(OrderCreated event) throws JsonProcessingException {
+    public void publish(OrderCreated event) {
         if (sqs == null) {
             log.info("Queue not configured, order {} not sent", event.orderId());
             return;

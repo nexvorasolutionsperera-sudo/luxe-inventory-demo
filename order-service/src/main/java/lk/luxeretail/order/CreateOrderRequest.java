@@ -7,4 +7,4 @@ import jakarta.validation.constraints.Pattern;
 
 public record CreateOrderRequest(
         @NotBlank @Pattern(regexp = "[A-Za-z0-9-]{1,40}") String productId,
-        @Min(1) @Max(10) int quantity) { }
+        @Min(1) @Max(1) int quantity) { }
