@@ -1,0 +1,19 @@
+server:
+  port: 8080
+  shutdown: graceful
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:h2:mem:orders}
+    username: ${DB_USER:sa}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update   # for the case study only; use Flyway in production
+app:
+  queue-url: ${ORDER_QUEUE_URL:}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
