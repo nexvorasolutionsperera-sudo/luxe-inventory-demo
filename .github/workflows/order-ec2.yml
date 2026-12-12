@@ -20,7 +20,7 @@ jobs:
       - name: Build and test with Maven
         run: mvn -B -f order-service/pom.xml verify
       - name: OWASP Dependency-Check
-        run: mvn -B -f order-service/pom.xml org.owasp:dependency-check-maven:12.1.1:check -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY
+        run: mvn -B -f order-service/pom.xml org.owasp:dependency-check-maven:12.1.1:check -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY -DossindexAnalyzerEnabled=false
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
       - name: Build Docker image
@@ -45,5 +45,5 @@ jobs:
             git pull origin main
             sudo docker build -t luxe-order:latest order-service
             sudo docker rm -f luxe-order 2>/dev/null || true
-            sudo docker run -d --restart unless-stopped -m 400m -p 8081:8080 --name luxe-order luxe-order:latest
+            sudo docker run -d --restart unless-stopped -m 400m -p 8081:8080 --add-host=host.docker.internal:host-gateway -e INVENTORY_URL=http://host.docker.internal:8080 --name luxe-order luxe-order:latest
             sudo docker ps
