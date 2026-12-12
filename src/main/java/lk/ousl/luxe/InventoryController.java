@@ -10,6 +10,13 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+
+/**
+ * Demo inventory API. Stock is kept in memory for the demo; in the real design
+ * the hot counters live in Azure Cache for Redis (atomic DECR) and Cosmos DB is
+ * the durable record.
+ */
+
 @RestController
 @RequestMapping("/inventory")
 public class InventoryController {
@@ -22,7 +29,7 @@ public class InventoryController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity> get(@PathVariable("id") String id) {
+    public ResponseEntity<Map<String, Object>> get(@PathVariable String id) {
         AtomicInteger qty = stock.get(id);
         if (qty == null) {
             return ResponseEntity.notFound().build();
@@ -32,7 +39,7 @@ public class InventoryController {
 
     /** Atomically reserves one unit; two shoppers can never get the last item. */
     @PostMapping("/{id}/reserve")
-    public ResponseEntity> reserve(@PathVariable("id") String id) {
+    public ResponseEntity<Map<String, Object>> reserve(@PathVariable String id) {
         AtomicInteger qty = stock.get(id);
         if (qty == null) {
             return ResponseEntity.notFound().build();
