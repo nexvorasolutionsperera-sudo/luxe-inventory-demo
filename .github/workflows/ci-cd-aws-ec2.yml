@@ -32,7 +32,7 @@ jobs:
       - name: Trivy image security scan
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: inventory-service:${{ github.sha }}
+          image-ref: luxe-inventory-demo:${{ github.sha }}
           severity: HIGH,CRITICAL
           exit-code: '1'
           ignore-unfixed: true
