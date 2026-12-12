@@ -50,7 +50,15 @@
     </dependencies>
 
     <build>
-       <!-- OWASP Dependency Check -->
+        <plugins>
+
+            <!-- Spring Boot Maven Plugin -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+
+            <!-- OWASP Dependency Check -->
             <plugin>
                 <groupId>org.owasp</groupId>
                 <artifactId>dependency-check-maven</artifactId>
@@ -80,6 +88,8 @@
                 </executions>
 
             </plugin>
+
+        </plugins>
     </build>
 
 </project>
