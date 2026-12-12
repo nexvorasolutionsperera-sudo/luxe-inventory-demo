@@ -36,7 +36,9 @@ jobs:
         run: mvn -B -Dmaven.wagon.http.retryHandler.count=5 verify
 
       - name: OWASP Dependency-Check
-        run: mvn -B -Dmaven.wagon.http.retryHandler.count=5 org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=7 -DnvdAnalyzerEnabled=false -DossindexAnalyzerEnabled=false -DretireJsAnalyzerEnabled=false
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: mvn -B -Dmaven.wagon.http.retryHandler.count=5 org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=7 -DnvdApiKey=$NVD_API_KEY
 
       - name: Build Docker image
         run: docker build -t luxe-notification-service:${{ github.sha }} .
