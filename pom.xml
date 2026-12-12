@@ -27,6 +27,9 @@
         <sonar.projectKey>luxe-inventory-service</sonar.projectKey>
         <dependency-check.version>13.0.0</dependency-check.version>
         <log4j2.version>2.25.4</log4j2.version>
+        <sonar.organization>nexvorasolutionsperera-sudo</sonar.organization>
+<sonar.projectKey>nexvorasolutionsperera-sudo_luxe-inventory-demo</sonar.projectKey>
+<sonar.host.url>https://sonarcloud.io</sonar.host.url>
     </properties>
 
     <dependencies>
