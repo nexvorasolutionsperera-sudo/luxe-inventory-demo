@@ -3,9 +3,17 @@ name: ci-cd-luxe-aws-ec2
 on:
   push:
     branches: [main]
-    paths-ignore: ['order-service/**', '.github/workflows/order-ec2.yml']
+    paths-ignore:
+      - 'order-service/**'
+      - '.github/workflows/order-ec2.yml'
+      - 'notification-service/**'
+      - '.github/workflows/ci-cd-notification-aws-ec2.yml'
   pull_request:
-    paths-ignore: ['order-service/**', '.github/workflows/order-ec2.yml']
+    paths-ignore:
+      - 'order-service/**'
+      - '.github/workflows/order-ec2.yml'
+      - 'notification-service/**'
+      - '.github/workflows/ci-cd-notification-aws-ec2.yml'
 
 jobs:
   build-scan-deploy:

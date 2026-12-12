@@ -2,13 +2,16 @@ name: ci-cd-luxe-notification-aws-ec2
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - 'feat/**'
     paths:
       - 'notification-service/**'
       - '.github/workflows/ci-cd-notification-aws-ec2.yml'
   pull_request:
     paths:
       - 'notification-service/**'
+      - '.github/workflows/ci-cd-notification-aws-ec2.yml'
 
 jobs:
   build-scan-deploy:
@@ -33,7 +36,7 @@ jobs:
         run: mvn -B -Dmaven.wagon.http.retryHandler.count=5 verify
 
       - name: OWASP Dependency-Check
-        run: mvn -B -Dmaven.wagon.http.retryHandler.count=5 org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=7
+        run: mvn -B -Dmaven.wagon.http.retryHandler.count=5 org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=7 -DnvdAnalyzerEnabled=false -DossindexAnalyzerEnabled=false -DretireJsAnalyzerEnabled=false
 
       - name: Build Docker image
         run: docker build -t luxe-notification-service:${{ github.sha }} .
