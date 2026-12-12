@@ -4,7 +4,8 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>3.5.6</version>
+        <version>3.5.6</version>
+    <relativePath/>
   </parent>
   <groupId>lk.luxeretail</groupId>
   <artifactId>order-service</artifactId>
