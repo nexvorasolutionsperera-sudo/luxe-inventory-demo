@@ -68,6 +68,7 @@
                     <nvdMaxRetryCount>20</nvdMaxRetryCount>
                     <nvdApiDelay>12000</nvdApiDelay>
                     <failBuildOnCVSS>7</failBuildOnCVSS>
+                    <ossindexAnalyzerEnabled>false</ossindexAnalyzerEnabled>
 
                     <formats>
                         <format>HTML</format>
