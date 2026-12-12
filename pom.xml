@@ -50,25 +50,16 @@
     </dependencies>
 
     <build>
-        <plugins>
-
-            <!-- Spring Boot Maven Plugin -->
-            <plugin>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-maven-plugin</artifactId>
-            </plugin>
-
-            <!-- OWASP Dependency Check -->
+       <!-- OWASP Dependency Check -->
             <plugin>
                 <groupId>org.owasp</groupId>
                 <artifactId>dependency-check-maven</artifactId>
                 <version>${dependency-check.version}</version>
 
                 <configuration>
-                    <nvdApiKeyEnvironmentVariable>NVD_API_KEY</nvdApiKeyEnvironmentVariable>
                     <nvdMaxRetryCount>20</nvdMaxRetryCount>
-                    <nvdApiDelay>6000</nvdApiDelay>
-                    <failBuildOnCVSS>11</failBuildOnCVSS>
+                    <nvdApiDelay>12000</nvdApiDelay>
+                    <failBuildOnCVSS>7</failBuildOnCVSS>
 
                     <formats>
                         <format>HTML</format>
@@ -89,8 +80,6 @@
                 </executions>
 
             </plugin>
-
-        </plugins>
     </build>
 
 </project>
