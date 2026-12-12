@@ -22,7 +22,7 @@ public class InventoryController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity> get(@PathVariable String id) {
+    public ResponseEntity> get(@PathVariable("id") String id) {
         AtomicInteger qty = stock.get(id);
         if (qty == null) {
             return ResponseEntity.notFound().build();
@@ -32,7 +32,7 @@ public class InventoryController {
 
     /** Atomically reserves one unit; two shoppers can never get the last item. */
     @PostMapping("/{id}/reserve")
-    public ResponseEntity> reserve(@PathVariable String id) {
+    public ResponseEntity> reserve(@PathVariable("id") String id) {
         AtomicInteger qty = stock.get(id);
         if (qty == null) {
             return ResponseEntity.notFound().build();
