@@ -45,11 +45,33 @@ jobs:
             -Dsonar.qualitygate.wait=true
 
 
-      # 5. OWASP Dependency Check
+            # 5. Restore OWASP Dependency-Check Database Cache
+      - name: Restore OWASP Dependency-Check Cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/owasp/dependency-check-data
+          key: owasp-nvd-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            owasp-nvd-${{ runner.os }}-
+
+      # 6. OWASP Dependency-Check
       - name: OWASP Dependency-Check
-        run: mvn -B org.owasp:dependency-check-maven:12.1.1:check -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY
+        run: |
+          mvn -B org.owasp:dependency-check-maven:12.1.1:check \
+            -DfailBuildOnCVSS=7 \
+            -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
+            -DnvdMaxRetryCount=20 \
+            -DnvdApiDelay=6000
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+      # 7. Save OWASP Dependency-Check Database Cache
+      - name: Save OWASP Dependency-Check Cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/owasp/dependency-check-data
+          key: owasp-nvd-${{ runner.os }}-${{ github.run_id }}
 
       # 6. Build Docker image
       - name: Build Docker image
