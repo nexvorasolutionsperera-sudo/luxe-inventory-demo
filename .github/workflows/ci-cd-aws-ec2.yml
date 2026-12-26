@@ -46,6 +46,7 @@ jobs:
 
 
             # 5. Restore OWASP Dependency-Check Database Cache
+           # Restore OWASP Database Cache
       - name: Restore OWASP Dependency-Check Cache
         uses: actions/cache@v4
         with:
@@ -54,18 +55,41 @@ jobs:
           restore-keys: |
             owasp-nvd-${{ runner.os }}-
 
-      # 6. OWASP Dependency-Check
+      # OWASP Dependency-Check with Retry
       - name: OWASP Dependency-Check
-        run: |
-          mvn -B org.owasp:dependency-check-maven:12.1.1:check \
-            -DfailBuildOnCVSS=7 \
-            -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
-            -DnvdMaxRetryCount=20 \
-            -DnvdApiDelay=6000
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          for attempt in 1 2 3; do
+            echo "OWASP scan attempt $attempt of 3"
 
-      # 7. Save OWASP Dependency-Check Database Cache
+            mvn -B org.owasp:dependency-check-maven:12.1.1:check \
+              -DfailBuildOnCVSS=7 \
+              -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
+              -DnvdMaxRetryCount=20 \
+              -DnvdApiDelay=6000 \
+              2>&1 | tee dependency-check.log
+
+            RESULT=${PIPESTATUS[0]}
+
+            if [ "$RESULT" -eq 0 ]; then
+              echo "OWASP scan completed successfully."
+              exit 0
+            fi
+
+            if grep -Eq "NVD Returned Status Code: 524|NoDataException: No documents exist|Error updating the NVD Data" dependency-check.log; then
+              echo "Temporary NVD error. Retrying in 30 seconds..."
+              sleep 30
+            else
+              echo "OWASP scan failed for a reason other than NVD timeout."
+              exit "$RESULT"
+            fi
+          done
+
+          echo "OWASP scan failed after 3 attempts."
+          exit 1
+
+      # Save OWASP Database Cache
       - name: Save OWASP Dependency-Check Cache
         if: always()
         uses: actions/cache/save@v4
