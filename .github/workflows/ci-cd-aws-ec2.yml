@@ -27,14 +27,16 @@ jobs:
       - name: Build and test with Maven
         run: mvn -B verify
 
-      - name: SonarQube scan and Quality Gate
+      - name: SonarCloud scan and Quality Gate
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
-        run: >
-          mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.2.0.4988:sonar
-          -Dsonar.projectKey=luxe-inventory
-          -Dsonar.qualitygate.wait=true
+        run: |
+          mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.2.0.4988:sonar \
+            -Dsonar.projectKey=nexvorasolutionsperera-sudo_luxe-inventory-demo \
+            -Dsonar.organization=nexvorasolutionsperera-sudo \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.token=$SONAR_TOKEN \
+            -Dsonar.qualitygate.wait=true
 
       - name: OWASP Dependency-Check
         run: mvn -B org.owasp:dependency-check-maven:12.1.1:check -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY
