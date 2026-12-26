@@ -157,8 +157,7 @@ jobs:
       - name: Login to Amazon ECR
         if: github.ref == 'refs/heads/main'
         id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
+        uses: aws-actions/amazon-ecr-login@183a1442edf41672e66566b7fc560e297a290896 # v2
       # 15. Tag Docker Image
       - name: Tag Docker image
         if: github.ref == 'refs/heads/main'
