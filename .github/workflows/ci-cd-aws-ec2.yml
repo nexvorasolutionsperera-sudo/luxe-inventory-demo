@@ -32,6 +32,7 @@ jobs:
         run: mvn -B verify
 
       # 4. SonarCloud analysis and Quality Gate
+      
       - name: SonarCloud scan and Quality Gate
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -42,6 +43,7 @@ jobs:
             -Dsonar.host.url=https://sonarcloud.io \
             -Dsonar.token=$SONAR_TOKEN \
             -Dsonar.qualitygate.wait=true
+
 
       # 5. OWASP Dependency Check
       - name: OWASP Dependency-Check
