@@ -138,8 +138,7 @@ jobs:
         with:
           path: ~/.cache/trivy
           key: trivy-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-
-            # 12. Configure AWS credentials using IAM User Access Key and Assume IAM Role
+           # 12. Configure AWS Credentials using Access Key
       - name: Configure AWS credentials
         if: github.ref == 'refs/heads/main'
         uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502
@@ -147,54 +146,37 @@ jobs:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_KEY }}
           aws-region: ap-south-1
-          role-to-assume: arn:aws:iam::069916200751:role/github-actions-ecr-role
-          role-session-name: GitHubActionsSession
 
-      # Verify assumed IAM Role
+      # 13. Verify AWS Identity
       - name: Verify AWS Identity
         if: github.ref == 'refs/heads/main'
-        run: aws sts get-caller-identity
+        run: |
+          aws sts get-caller-identity
 
-      # 13. Login to Amazon ECR
+      # 14. Login to Amazon ECR
       - name: Login to Amazon ECR
         if: github.ref == 'refs/heads/main'
         id: ecr
-        uses: aws-actions/amazon-ecr-login@c962da2960ed15f492addc26fffa274485265950
+        uses: aws-actions/amazon-ecr-login@v2
 
-      # 14. Push scanned image to ECR
-      - name: Push scanned image to ECR
+      # 15. Tag Docker Image
+      - name: Tag Docker image
         if: github.ref == 'refs/heads/main'
         run: |
           IMAGE=${{ steps.ecr.outputs.registry }}/luxe-inventory:${{ github.sha }}
           docker tag luxe-inventory-demo:${{ github.sha }} "$IMAGE"
+
+      # 16. Push Docker Image to ECR
+      - name: Push Docker image to ECR
+        if: github.ref == 'refs/heads/main'
+        run: |
+          IMAGE=${{ steps.ecr.outputs.registry }}/luxe-inventory:${{ github.sha }}
           docker push "$IMAGE"
 
-      # 15. Deploy ECR image to EC2
-      - name: Deploy ECR image to EC2 via SSH
-        if: github.ref == 'refs/heads/main'
-        uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          script: |
-            set -e
 
-            REGISTRY=${{ steps.ecr.outputs.registry }}
-            IMAGE=$REGISTRY/luxe-inventory:${{ github.sha }}
 
-            aws ecr get-login-password --region ap-south-1 | \
-              sudo docker login --username AWS --password-stdin "$REGISTRY"
 
-            sudo docker pull "$IMAGE"
 
-            sudo docker rm -f luxe-inventory 2>/dev/null || true
 
-            sudo docker run -d \
-              --restart unless-stopped \
-              -m 400m \
-              -p 8080:8080 \
-              --name luxe-inventory \
-              "$IMAGE"
 
-            sudo docker ps
+           
