@@ -1,3 +1,4 @@
+
 name: ci-cd-luxe-aws-ec2
 
 on:
@@ -12,21 +13,25 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Checkout source code
       - name: Checkout source code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
 
+      # 2. Set up Java 17
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
         with:
           distribution: temurin
           java-version: 17
           cache: maven
 
+      # 3. Build and test
       - name: Build and test with Maven
         run: mvn -B verify
 
+      # 4. SonarCloud analysis and Quality Gate
       - name: SonarCloud scan and Quality Gate
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -38,36 +43,42 @@ jobs:
             -Dsonar.token=$SONAR_TOKEN \
             -Dsonar.qualitygate.wait=true
 
+      # 5. OWASP Dependency Check
       - name: OWASP Dependency-Check
         run: mvn -B org.owasp:dependency-check-maven:12.1.1:check -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
 
+      # 6. Build Docker image
       - name: Build Docker image
         run: docker build -t luxe-inventory-demo:${{ github.sha }} .
 
+      # 7. Trivy image security scan
       - name: Trivy image security scan
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: luxe-inventory-demo:${{ github.sha }}
           severity: HIGH,CRITICAL
           exit-code: '1'
           ignore-unfixed: true
 
+      # 8. Configure AWS credentials
       - name: Configure AWS credentials
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502 # v4.0.2
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
           aws-region: ${{ vars.AWS_REGION }}
 
+      # 9. Login to Amazon ECR
       - name: Login to Amazon ECR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
+        uses: aws-actions/amazon-ecr-login@c962da2960ed15f492addc26fffa274485265950 # v2
 
+      # 10. Push scanned image to ECR
       - name: Push scanned image to ECR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
@@ -75,9 +86,10 @@ jobs:
           docker tag luxe-inventory-demo:${{ github.sha }} $IMAGE
           docker push $IMAGE
 
+      # 11. Deploy ECR image to EC2 via SSH
       - name: Deploy ECR image to EC2 via SSH
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262 # v1.0.3
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
