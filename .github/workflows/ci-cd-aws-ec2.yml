@@ -37,7 +37,7 @@ jobs:
           java-version: '17'
           cache: maven
 
-      # 3. Build and test (OWASP runs separately below)
+      # 3. Build and test
       - name: Build and test with Maven
         run: mvn -B clean verify -Ddependency-check.skip=true
 
@@ -141,7 +141,7 @@ jobs:
 
       # 12. Configure AWS credentials
       - name: Configure AWS credentials
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY }}
@@ -150,13 +150,13 @@ jobs:
 
       # 13. Login to Amazon ECR
       - name: Login to Amazon ECR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         id: ecr
         uses: aws-actions/amazon-ecr-login@c962da2960ed15f492addc26fffa274485265950
 
       # 14. Push scanned image to ECR
       - name: Push scanned image to ECR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         run: |
           IMAGE=${{ steps.ecr.outputs.registry }}/luxe-inventory:${{ github.sha }}
           docker tag luxe-inventory-demo:${{ github.sha }} "$IMAGE"
@@ -164,7 +164,7 @@ jobs:
 
       # 15. Deploy ECR image to EC2
       - name: Deploy ECR image to EC2 via SSH
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262
         with:
           host: ${{ secrets.EC2_HOST }}
