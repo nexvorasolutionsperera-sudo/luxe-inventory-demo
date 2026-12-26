@@ -1,3 +1,4 @@
+
 name: ci-cd-order-aws-ec2
 
 on:
@@ -10,43 +11,63 @@ on:
 jobs:
   build-scan-deploy:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      # 1. Checkout source code
+      - name: Checkout source code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      # 2. Set up Java 17
+      - name: Set up JDK 17
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
         with:
           distribution: temurin
           java-version: 17
           cache: maven
+
+      # 3. Build and test
       - name: Build and test with Maven
         run: mvn -B -f order-service/pom.xml verify
+
+      # 4. Restore NVD database
       - name: Restore NVD database
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
           path: ~/.m2/repository/org/owasp/dependency-check-data
           key: nvd-${{ github.run_id }}
           restore-keys: nvd-
+
+      # 5. OWASP Dependency-Check
       - name: OWASP Dependency-Check
         run: mvn -B -f order-service/pom.xml org.owasp:dependency-check-maven:12.1.1:check -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY -DossindexAnalyzerEnabled=false -DnvdMaxRetryCount=20 -DnvdApiDelay=6000
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+      # 6. Save NVD database
       - name: Save NVD database
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
           path: ~/.m2/repository/org/owasp/dependency-check-data
           key: nvd-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # 7. Build Docker image
       - name: Build Docker image
         run: docker build -t luxe-order:${{ github.sha }} order-service
+
+      # 8. Trivy image security scan
       - name: Trivy image security scan
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: luxe-order:${{ github.sha }}
           severity: HIGH,CRITICAL
           exit-code: '1'
           ignore-unfixed: true
+
+      # 9. Deploy to AWS EC2 via SSH
       - name: Deploy to AWS EC2 via SSH
         if: github.ref == 'refs/heads/main'
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262 # v1.0.3
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
