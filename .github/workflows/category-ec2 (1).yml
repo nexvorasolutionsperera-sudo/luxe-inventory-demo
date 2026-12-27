@@ -1,3 +1,4 @@
+
 name: category-service CI/CD
 
 on:
@@ -6,11 +7,13 @@ on:
     paths:
       - 'category-service/**'
       - '.github/workflows/category-ec2.yml'
+
   pull_request:
     branches: [main]
     paths:
       - 'category-service/**'
       - '.github/workflows/category-ec2.yml'
+
   workflow_dispatch:
 
 permissions:
@@ -21,89 +24,175 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  AWS_REGION: ap-south-1
   IMAGE_NAME: category-service
+  ECR_REPOSITORY: category-service
 
 jobs:
-  pipeline:
+  build-scan-deploy:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: category-service
+
     steps:
-      - uses: actions/checkout@v4
+      # 1. Checkout source code
+      - name: Checkout source code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-java@v4
+      # 2. Set up Java 17 and Maven cache
+      - name: Set up JDK 17
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
         with:
           distribution: temurin
           java-version: '17'
           cache: maven
           cache-dependency-path: category-service/pom.xml
 
-      - name: Build, unit tests, integration tests, coverage
+      # 3. Build and test
+      - name: Build and test with Maven
+        working-directory: category-service
         run: mvn -B clean verify
 
-      - name: SonarCloud analysis and Quality Gate
+      # 4. SonarCloud analysis and Quality Gate
+      - name: SonarCloud scan and Quality Gate
+        working-directory: category-service
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        run: >
-          mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar
-          -Dsonar.host.url=https://sonarcloud.io
-          -Dsonar.organization=${{ vars.nexvorasolutionsperera-sudo }}
-          -Dsonar.projectKey=${{ vars.nexvorasolutionsperera-sudo_luxe-category-service }}
-          -Dsonar.qualitygate.wait=true
+        run: |
+          mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.2.0.4988:sonar \
+            -Dsonar.projectKey=nexvorasolutionsperera-sudo_luxe-category-service \
+            -Dsonar.organization=nexvorasolutionsperera-sudo \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.token="$SONAR_TOKEN" \
+            -Dsonar.qualitygate.wait=true
 
+      # 5. Build Docker image
       - name: Build Docker image
-        run: docker build --pull -t "$IMAGE_NAME:${{ github.sha }}" .
+        working-directory: category-service
+        run: |
+          docker build --pull -t "$IMAGE_NAME:${{ github.sha }}" .
 
-      # Pinned to a commit SHA: trivy-action tags were hijacked in March 2026
-      - name: Trivy image scan
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+      # 6. Restore Trivy cache
+      - name: Restore Trivy Cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/trivy
+          key: trivy-category-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            trivy-category-${{ runner.os }}-
+
+      # 7. Trivy image security scan
+      - name: Trivy image security scan
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
         with:
           version: v0.69.3
-          image-ref: ${{ env.IMAGE_NAME }}:${{ github.sha }}
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
+          image-ref: category-service:${{ github.sha }}
+          format: table
+          severity: HIGH,CRITICAL
           exit-code: '1'
+          ignore-unfixed: true
 
+      # 8. Save Trivy cache
+      - name: Save Trivy Cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/trivy
+          key: trivy-category-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # 9. Configure AWS credentials
       - name: Configure AWS credentials
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
-          aws-region: ${{ vars.AWS_REGION }}
+          aws-region: ${{ env.AWS_REGION }}
 
-      - name: Log in to Amazon ECR
+      # 10. Verify AWS identity
+      - name: Verify AWS Identity
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: aws sts get-caller-identity
+
+      # 11. Login to Amazon ECR
+      - name: Login to Amazon ECR
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
+        uses: aws-actions/amazon-ecr-login@183a1442edf41672e66566b7fc560e297a290896
 
-      - name: Push image to ECR
+      # 12. Tag Docker image
+      - name: Tag Docker image
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
-          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
         run: |
+          IMAGE="$ECR_REGISTRY/$ECR_REPOSITORY:${{ github.sha }}"
           docker tag "$IMAGE_NAME:${{ github.sha }}" "$IMAGE"
+
+      # 13. Push Docker image to ECR
+      - name: Push Docker image to ECR
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          IMAGE="$ECR_REGISTRY/$ECR_REPOSITORY:${{ github.sha }}"
           docker push "$IMAGE"
 
-      - name: Deploy to EC2
+      # 14. Deploy to existing EC2 instance using SSH
+      - name: Deploy Category Service to EC2
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
-          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
-          AWS_REGION: ${{ vars.AWS_REGION }}
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
           EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
         run: |
           install -m 700 -d ~/.ssh
-          (umask 077; printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/ec2_key)
+          (umask 077; printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/category_key)
           printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          aws ecr get-login-password --region "$AWS_REGION" |
-            ssh -i ~/.ssh/ec2_key "$EC2_USER@$EC2_HOST" \
-              "docker login --username AWS --password-stdin $REGISTRY"
-          ssh -i ~/.ssh/ec2_key "$EC2_USER@$EC2_HOST" "bash -s -- '$IMAGE'" < deploy/deploy.sh
+          chmod 600 ~/.ssh/known_hosts
+
+          ssh -i ~/.ssh/category_key \
+            -o StrictHostKeyChecking=yes \
+            "$EC2_USER@$EC2_HOST" \
+            "ECR_REGISTRY='$ECR_REGISTRY' AWS_REGION='$AWS_REGION' IMAGE_TAG='${{ github.sha }}' bash -s" <<'REMOTE'
+
+          set -e
+
+          echo "Logging in to ECR..."
+
+          aws ecr get-login-password --region "$AWS_REGION" | \
+            sudo docker login \
+              --username AWS \
+              --password-stdin "$ECR_REGISTRY"
+
+          echo "Pulling Category image..."
+
+          sudo docker pull "$ECR_REGISTRY/category-service:$IMAGE_TAG"
+
+          echo "Checking Docker network..."
+
+          sudo docker network inspect luxeretail-net >/dev/null 2>&1 || \
+            sudo docker network create luxeretail-net
+
+          echo "Stopping old Category container..."
+
+          sudo docker rm -f category-service 2>/dev/null || true
+
+          echo "Starting Category container..."
+
+          sudo docker run -d \
+            --name category-service \
+            --restart unless-stopped \
+            --network luxeretail-net \
+            --env-file "$HOME/category.env" \
+            -p 8082:8080 \
+            "$ECR_REGISTRY/category-service:$IMAGE_TAG"
+
+          echo "Category deployment completed."
+
+          sudo docker ps --filter name=category-service
+
+          REMOTE
