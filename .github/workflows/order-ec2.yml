@@ -1,12 +1,14 @@
-```yaml
+
 name: ci-cd-order-aws-ec2
 
-on:
+'on':
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
       - 'order-service/**'
       - '.github/workflows/order-ec2.yml'
+
   pull_request:
     paths:
       - 'order-service/**'
@@ -29,20 +31,21 @@ jobs:
         uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '17'
           cache: maven
 
       # 3. Build and test
       - name: Build and test with Maven
         run: mvn -B -f order-service/pom.xml verify
 
-      # 4. Restore NVD database
+      # 4. Restore NVD database cache
       - name: Restore NVD database
         uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
           path: ~/.m2/repository/org/owasp/dependency-check-data
           key: nvd-${{ github.run_id }}
-          restore-keys: nvd-
+          restore-keys: |
+            nvd-
 
       # 5. OWASP Dependency Check
       - name: OWASP Dependency-Check
@@ -50,7 +53,7 @@ jobs:
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
 
-      # 6. Save NVD database
+      # 6. Save NVD database cache
       - name: Save NVD database
         if: always()
         uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
@@ -62,7 +65,7 @@ jobs:
       - name: Build Docker image
         run: docker build -t luxe-order:${{ github.sha }} order-service
 
-      # 8. Trivy security scan
+      # 8. Trivy image security scan
       - name: Trivy image security scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -71,7 +74,7 @@ jobs:
           exit-code: '1'
           ignore-unfixed: true
 
-      # 9. Configure AWS credentials (Access Key)
+      # 9. Configure AWS credentials using Access Keys
       - name: Configure AWS credentials
         if: github.ref == 'refs/heads/main'
         uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502
@@ -85,14 +88,14 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: aws-actions/amazon-ecr-login@183a1442edf41672e66566b7fc560e297a290896 # v2
 
-      # 11. Tag and push image to ECR
+      # 11. Push Docker image to ECR
       - name: Push image to Amazon ECR
         if: github.ref == 'refs/heads/main'
         run: |
           docker tag luxe-order:${{ github.sha }} 069916200751.dkr.ecr.ap-south-1.amazonaws.com/luxe-order:${{ github.sha }}
           docker push 069916200751.dkr.ecr.ap-south-1.amazonaws.com/luxe-order:${{ github.sha }}
 
-      # 12. Deploy to AWS EC2
+      # 12. Deploy Order Service to EC2
       - name: Deploy to AWS EC2 via SSH
         if: github.ref == 'refs/heads/main'
         uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262 # v1.0.3
@@ -106,13 +109,13 @@ jobs:
             # Login to ECR using EC2 IAM Role
             aws ecr get-login-password --region ap-south-1 | sudo docker login --username AWS --password-stdin 069916200751.dkr.ecr.ap-south-1.amazonaws.com
 
-            # Pull the new image
+            # Pull new Order image
             sudo docker pull 069916200751.dkr.ecr.ap-south-1.amazonaws.com/luxe-order:${{ github.sha }}
 
-            # Remove previous Order container
+            # Remove old Order container only
             sudo docker rm -f luxe-order 2>/dev/null || true
 
-            # Start new Order container
+            # Run Order Service on port 8081
             sudo docker run -d \
               --name luxe-order \
               --restart unless-stopped \
@@ -122,6 +125,5 @@ jobs:
               -e INVENTORY_URL=http://host.docker.internal:8080 \
               069916200751.dkr.ecr.ap-south-1.amazonaws.com/luxe-order:${{ github.sha }}
 
-            # Verify containers
+            # Verify running containers
             sudo docker ps
-```
