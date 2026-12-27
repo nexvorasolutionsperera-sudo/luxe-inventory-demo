@@ -5,16 +5,22 @@ on:
   push:
     branches:
       - main
-    paths-ignore:
-      - 'order-service/**'
-      - '.github/workflows/order-ec2.yml'
+    paths:
+      - 'inventory-service/**'
+      - '.github/workflows/inventory-ec2.yml'
+      - 'pom.xml'
+      - 'Dockerfile'
+      - 'src/**'
 
   pull_request:
     branches:
       - main
-    paths-ignore:
-      - 'order-service/**'
-      - '.github/workflows/order-ec2.yml'
+    paths:
+      - 'inventory-service/**'
+      - '.github/workflows/inventory-ec2.yml'
+      - 'pom.xml'
+      - 'Dockerfile'
+      - 'src/**'
 
   workflow_dispatch:
 
@@ -62,7 +68,6 @@ jobs:
           restore-keys: |
             owasp-nvd-${{ runner.os }}-
 
-      
       # 5. OWASP Dependency-Check
       - name: OWASP Dependency-Check
         env:
@@ -102,7 +107,6 @@ jobs:
           echo "OWASP scan failed after 3 attempts."
           exit 1
 
-
       # 6. Save OWASP cache
       - name: Save OWASP Dependency-Check Cache
         if: always()
@@ -141,7 +145,7 @@ jobs:
 
       # 10. Save Trivy cache
       - name: Save Trivy Cache
-        if: always()
+      if: always()
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .cache/trivy
