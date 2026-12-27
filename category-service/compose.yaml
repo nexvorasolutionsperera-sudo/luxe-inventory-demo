@@ -1,0 +1,25 @@
+services:
+  category-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: category_db
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["category-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d category_db"]
+      interval: 5s
+      retries: 10
+  category-service:
+    build: .
+    environment:
+      DB_URL: jdbc:postgresql://category-db:5432/category_db
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+    ports: ["8082:8080"]
+    depends_on:
+      category-db:
+        condition: service_healthy
+volumes:
+  category-data:
