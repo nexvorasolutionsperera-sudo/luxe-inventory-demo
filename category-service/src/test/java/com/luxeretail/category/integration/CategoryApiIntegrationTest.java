@@ -1,3 +1,4 @@
+
 package com.luxeretail.category.integration;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -8,7 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.luxeretail.category.repository.CategoryRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,9 +24,14 @@ import org.springframework.test.web.servlet.ResultActions;
 @AutoConfigureMockMvc
 class CategoryApiIntegrationTest {
 
-    @Autowired private MockMvc mvc;
-    @Autowired private ObjectMapper mapper;
-    @Autowired private CategoryRepository repository;
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private JsonMapper mapper;
+
+    @Autowired
+    private CategoryRepository repository;
 
     @BeforeEach
     void clean() {
@@ -33,12 +39,20 @@ class CategoryApiIntegrationTest {
     }
 
     private ResultActions create(String json) throws Exception {
-        return mvc.perform(post("/categories").contentType(MediaType.APPLICATION_JSON).content(json));
+        return mvc.perform(
+                post("/categories")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json)
+        );
     }
 
     private long createId(String name) throws Exception {
-        String body = create("{\"name\":\"" + name + "\"}").andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
+        String body = create("{\"name\":\"" + name + "\"}")
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
         return mapper.readTree(body).get("id").asLong();
     }
 
@@ -46,56 +60,88 @@ class CategoryApiIntegrationTest {
     void fullCrudLifecycle() throws Exception {
         long id = createId("Watches");
 
-        mvc.perform(get("/categories")).andExpect(status().isOk())
+        mvc.perform(get("/categories"))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("Watches"));
-        mvc.perform(get("/categories/{id}", id)).andExpect(status().isOk())
+
+        mvc.perform(get("/categories/{id}", id))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.createdAt").exists());
-        mvc.perform(put("/categories/{id}", id).contentType(MediaType.APPLICATION_JSON)
+
+        mvc.perform(put("/categories/{id}", id)
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Jewellery\",\"description\":\"Rings\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Jewellery"));
-        mvc.perform(delete("/categories/{id}", id)).andExpect(status().isNoContent());
-        mvc.perform(get("/categories/{id}", id)).andExpect(status().isNotFound());
+
+        mvc.perform(delete("/categories/{id}", id))
+                .andExpect(status().isNoContent());
+
+        mvc.perform(get("/categories/{id}", id))
+                .andExpect(status().isNotFound());
     }
 
     @Test
     void returnsLocationHeader() throws Exception {
-        create("{\"name\":\"Shoes\"}").andExpect(status().isCreated()).andExpect(header().exists("Location"));
+        create("{\"name\":\"Shoes\"}")
+                .andExpect(status().isCreated())
+                .andExpect(header().exists("Location"));
     }
 
     @Test
     void rejectsDuplicateNamesIgnoringCase() throws Exception {
         createId("Watches");
-        create("{\"name\":\" watches \"}").andExpect(status().isConflict());
+
+        create("{\"name\":\" watches \"}")
+                .andExpect(status().isConflict());
 
         long bags = createId("Bags");
-        mvc.perform(put("/categories/{id}", bags).contentType(MediaType.APPLICATION_JSON)
+
+        mvc.perform(put("/categories/{id}", bags)
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"WATCHES\"}"))
                 .andExpect(status().isConflict());
     }
 
     @Test
     void rejectsInvalidInput() throws Exception {
-        create("{\"name\":\"   \"}").andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors.name").value("Name is required"));
-        create("{\"name\":\"<script>\"}").andExpect(status().isBadRequest());
-        create("{\"name\":\"" + "a".repeat(101) + "\"}").andExpect(status().isBadRequest());
-        create("{not json").andExpect(status().isBadRequest())
+        create("{\"name\":\"   \"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.name")
+                        .value("Name is required"));
+
+        create("{\"name\":\"<script>\"}")
+                .andExpect(status().isBadRequest());
+
+        create("{\"name\":\"" + "a".repeat(101) + "\"}")
+                .andExpect(status().isBadRequest());
+
+        create("{not json")
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.trace").doesNotExist());
-        mvc.perform(get("/categories/abc")).andExpect(status().isBadRequest());
+
+        mvc.perform(get("/categories/abc"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
     void returnsNotFound() throws Exception {
-        mvc.perform(get("/categories/999")).andExpect(status().isNotFound());
-        mvc.perform(put("/categories/999").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"Bags\"}")).andExpect(status().isNotFound());
-        mvc.perform(delete("/categories/999")).andExpect(status().isNotFound());
+        mvc.perform(get("/categories/999"))
+                .andExpect(status().isNotFound());
+
+        mvc.perform(put("/categories/999")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Bags\"}"))
+                .andExpect(status().isNotFound());
+
+        mvc.perform(delete("/categories/999"))
+                .andExpect(status().isNotFound());
     }
 
     @Test
     void healthEndpointIsUp() throws Exception {
-        mvc.perform(get("/actuator/health")).andExpect(status().isOk())
+        mvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
     }
 }
