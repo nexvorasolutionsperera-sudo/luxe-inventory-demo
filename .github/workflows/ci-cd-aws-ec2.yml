@@ -7,7 +7,7 @@ on:
       - main
     paths:
       - 'inventory-service/**'
-      - '.github/workflows/inventory-ec2.yml'
+      - '.github/workflows/ci-cd-aws-ec2.yml'
       - 'pom.xml'
       - 'Dockerfile'
       - 'src/**'
@@ -17,7 +17,7 @@ on:
       - main
     paths:
       - 'inventory-service/**'
-      - '.github/workflows/inventory-ec2.yml'
+      - '.github/workflows/ci-cd-aws-ec2.yml'
       - 'pom.xml'
       - 'Dockerfile'
       - 'src/**'
@@ -145,7 +145,7 @@ jobs:
 
       # 10. Save Trivy cache
       - name: Save Trivy Cache
-      if: always()
+        if: always()
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .cache/trivy
