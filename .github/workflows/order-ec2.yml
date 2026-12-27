@@ -1,6 +1,3 @@
-```yaml
-name: ci-cd-order-aws-ec2
-
 'on':
   push:
     branches:
