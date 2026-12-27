@@ -1,3 +1,4 @@
+
 name: ci-cd-order-aws-ec2
 
 'on':
@@ -23,13 +24,13 @@ jobs:
     steps:
       # 1. Checkout source code
       - name: Checkout source code
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
 
       # 2. Set up Java 17
       - name: Set up JDK 17
-        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
         with:
           distribution: temurin
           java-version: '17'
@@ -39,7 +40,7 @@ jobs:
       - name: Build and test with Maven
         run: mvn -B -f order-service/pom.xml verify
 
-
+      # 4. SonarCloud scan and Quality Gate
       - name: SonarCloud scan and Quality Gate
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -51,28 +52,34 @@ jobs:
             -Dsonar.token=$SONAR_TOKEN \
             -Dsonar.qualitygate.wait=true
 
-          # 5. Restore NVD database
+      # 5. Restore NVD database
       - name: Restore NVD database
-        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
           path: ~/.m2/repository/org/owasp/dependency-check-data
-          key: nvd-${{ github.run_id }}
+          key: nvd-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
-            nvd-
+            nvd-${{ runner.os }}-
 
       # 6. OWASP Dependency Check
       - name: OWASP Dependency-Check
-        run: mvn -B -f order-service/pom.xml org.owasp:dependency-check-maven:12.1.1:check -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY -DossindexAnalyzerEnabled=false -DnvdMaxRetryCount=20 -DnvdApiDelay=6000
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          mvn -B -f order-service/pom.xml org.owasp:dependency-check-maven:12.1.1:check \
+            -DfailBuildOnCVSS=7 \
+            -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
+            -DossindexAnalyzerEnabled=false \
+            -DnvdMaxRetryCount=20 \
+            -DnvdApiDelay=6000
 
       # 7. Save NVD database
       - name: Save NVD database
         if: always()
-        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
           path: ~/.m2/repository/org/owasp/dependency-check-data
-          key: nvd-${{ github.run_id }}-${{ github.run_attempt }}
+          key: nvd-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       # 8. Build Docker image
       - name: Build Docker image
@@ -80,9 +87,10 @@ jobs:
 
       # 9. Trivy image security scan
       - name: Trivy image security scan
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           image-ref: luxe-order:${{ github.sha }}
+          format: table
           severity: HIGH,CRITICAL
           exit-code: '1'
           ignore-unfixed: true
@@ -96,47 +104,20 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_KEY }}
           aws-region: ap-south-1
 
-      # 11. Login to Amazon ECR
+      # 11. Verify AWS Identity
+      - name: Verify AWS Identity
+        if: github.ref == 'refs/heads/main'
+        run: aws sts get-caller-identity
+
+      # 12. Login to Amazon ECR
       - name: Login to Amazon ECR
         if: github.ref == 'refs/heads/main'
-        uses: aws-actions/amazon-ecr-login@183a1442edf41672e66566b7fc560e297a290896 # v2
+        uses: aws-actions/amazon-ecr-login@183a1442edf41672e66566b7fc560e297a290896
 
-      # 12. Push image to Amazon ECR
+      # 13. Push image to Amazon ECR
       - name: Push image to Amazon ECR
         if: github.ref == 'refs/heads/main'
         run: |
-          docker tag luxe-order:${{ github.sha }} 069916200751.dkr.ecr.ap-south-1.amazonaws.com/luxe-order:${{ github.sha }}
-          docker push 069916200751.dkr.ecr.ap-south-1.amazonaws.com/luxe-order:${{ github.sha }}
-
-      # 13. Deploy Order Service to EC2
-      - name: Deploy to AWS EC2 via SSH
-        if: github.ref == 'refs/heads/main'
-        uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262 # v1.0.3
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          script: |
-            set -e
-
-            # Login to ECR using EC2 IAM Role
-            aws ecr get-login-password --region ap-south-1 | sudo docker login --username AWS --password-stdin 069916200751.dkr.ecr.ap-south-1.amazonaws.com
-
-            # Pull new Order image
-            sudo docker pull 069916200751.dkr.ecr.ap-south-1.amazonaws.com/luxe-order:${{ github.sha }}
-
-            # Remove previous Order container only
-            sudo docker rm -f luxe-order 2>/dev/null || true
-
-            # Start Order Service on port 8081
-            sudo docker run -d \
-              --name luxe-order \
-              --restart unless-stopped \
-              -m 400m \
-              -p 8081:8080 \
-              --add-host=host.docker.internal:host-gateway \
-              -e INVENTORY_URL=http://host.docker.internal:8080 \
-              069916200751.dkr.ecr.ap-south-1.amazonaws.com/luxe-order:${{ github.sha }}
-
-            # Verify running containers
-            sudo docker ps
+          IMAGE=069916200751.dkr.ecr.ap-south-1.amazonaws.com/luxe-order:${{ github.sha }}
+          docker tag luxe-order:${{ github.sha }} "$IMAGE"
+          docker push "$IMAGE"
