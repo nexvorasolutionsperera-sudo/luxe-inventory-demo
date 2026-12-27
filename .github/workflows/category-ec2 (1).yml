@@ -29,7 +29,7 @@ env:
   ECR_REPOSITORY: category-service
 
 jobs:
-  build-scan-deploy:
+  build-scan-push:
     runs-on: ubuntu-latest
 
     steps:
@@ -139,60 +139,5 @@ jobs:
           IMAGE="$ECR_REGISTRY/$ECR_REPOSITORY:${{ github.sha }}"
           docker push "$IMAGE"
 
-      # 14. Deploy to existing EC2 instance using SSH
-      - name: Deploy Category Service to EC2
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        env:
-          EC2_HOST: ${{ secrets.EC2_HOST }}
-          EC2_USER: ${{ secrets.EC2_USER }}
-          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
-          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
-          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
-        run: |
-          install -m 700 -d ~/.ssh
-          (umask 077; printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/category_key)
-          printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
-
-          ssh -i ~/.ssh/category_key \
-            -o StrictHostKeyChecking=yes \
-            "$EC2_USER@$EC2_HOST" \
-            "ECR_REGISTRY='$ECR_REGISTRY' AWS_REGION='$AWS_REGION' IMAGE_TAG='${{ github.sha }}' bash -s" <<'REMOTE'
-
-          set -e
-
-          echo "Logging in to ECR..."
-
-          aws ecr get-login-password --region "$AWS_REGION" | \
-            sudo docker login \
-              --username AWS \
-              --password-stdin "$ECR_REGISTRY"
-
-          echo "Pulling Category image..."
-
-          sudo docker pull "$ECR_REGISTRY/category-service:$IMAGE_TAG"
-
-          echo "Checking Docker network..."
-
-          sudo docker network inspect luxeretail-net >/dev/null 2>&1 || \
-            sudo docker network create luxeretail-net
-
-          echo "Stopping old Category container..."
-
-          sudo docker rm -f category-service 2>/dev/null || true
-
-          echo "Starting Category container..."
-
-          sudo docker run -d \
-            --name category-service \
-            --restart unless-stopped \
-            --network luxeretail-net \
-            --env-file "$HOME/category.env" \
-            -p 8082:8080 \
-            "$ECR_REGISTRY/category-service:$IMAGE_TAG"
-
-          echo "Category deployment completed."
-
-          sudo docker ps --filter name=category-service
-
-          REMOTE
+          echo "Successfully pushed Category Service image to ECR."
+          echo "Image: $IMAGE"
