@@ -61,7 +61,7 @@ jobs:
           restore-keys: |
             nvd-${{ runner.os }}-
 
-      # 6. OWASP Dependency Check
+            # 6. OWASP Dependency Check
       - name: OWASP Dependency-Check
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
@@ -71,7 +71,8 @@ jobs:
             -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
             -DossindexAnalyzerEnabled=false \
             -DnvdMaxRetryCount=20 \
-            -DnvdApiDelay=6000
+            -DnvdApiDelay=6000 \
+            -DautoUpdate=false
 
       # 7. Save NVD database
       - name: Save NVD database
