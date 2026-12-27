@@ -60,7 +60,7 @@ jobs:
           restore-keys: |
             nvd-
 
-      # 6. OWASP Dependency Check
+            # 6. OWASP Dependency Check
       - name: OWASP Dependency-Check
         run: mvn -B -f order-service/pom.xml org.owasp:dependency-check-maven:12.1.1:check -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY -DossIndexAnalyzerEnabled=false -DnvdMaxRetryCount=20 -DnvdApiDelay=6000
         env:
