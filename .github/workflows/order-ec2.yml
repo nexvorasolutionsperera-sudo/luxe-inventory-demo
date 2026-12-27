@@ -25,6 +25,8 @@ jobs:
       # 1. Checkout source code
       - name: Checkout source code
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
 
       # 2. Set up Java 17
       - name: Set up JDK 17
@@ -38,7 +40,19 @@ jobs:
       - name: Build and test with Maven
         run: mvn -B -f order-service/pom.xml verify
 
-      # 4. Restore NVD database cache
+      # 4. SonarCloud analysis and Quality Gate
+      - name: SonarCloud scan and Quality Gate
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          mvn -B -f order-service/pom.xml org.sonarsource.scanner.maven:sonar-maven-plugin:5.2.0.4988:sonar \
+            -Dsonar.projectKey=nexvorasolutionsperera-sudo_luxe-order-service \
+            -Dsonar.organization=nexvorasolutionsperera-sudo \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.token=$SONAR_TOKEN \
+            -Dsonar.qualitygate.wait=true
+
+      # 5. Restore NVD database
       - name: Restore NVD database
         uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
@@ -47,13 +61,13 @@ jobs:
           restore-keys: |
             nvd-
 
-      # 5. OWASP Dependency Check
+      # 6. OWASP Dependency Check
       - name: OWASP Dependency-Check
         run: mvn -B -f order-service/pom.xml org.owasp:dependency-check-maven:12.1.1:check -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY -DossindexAnalyzerEnabled=false -DnvdMaxRetryCount=20 -DnvdApiDelay=6000
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
 
-      # 6. Save NVD database cache
+      # 7. Save NVD database
       - name: Save NVD database
         if: always()
         uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
@@ -61,11 +75,11 @@ jobs:
           path: ~/.m2/repository/org/owasp/dependency-check-data
           key: nvd-${{ github.run_id }}-${{ github.run_attempt }}
 
-      # 7. Build Docker image
+      # 8. Build Docker image
       - name: Build Docker image
         run: docker build -t luxe-order:${{ github.sha }} order-service
 
-      # 8. Trivy image security scan
+      # 9. Trivy image security scan
       - name: Trivy image security scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -74,7 +88,7 @@ jobs:
           exit-code: '1'
           ignore-unfixed: true
 
-      # 9. Configure AWS credentials using Access Keys
+      # 10. Configure AWS credentials using Access Keys
       - name: Configure AWS credentials
         if: github.ref == 'refs/heads/main'
         uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502
@@ -83,19 +97,19 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_KEY }}
           aws-region: ap-south-1
 
-      # 10. Login to Amazon ECR
+      # 11. Login to Amazon ECR
       - name: Login to Amazon ECR
         if: github.ref == 'refs/heads/main'
         uses: aws-actions/amazon-ecr-login@183a1442edf41672e66566b7fc560e297a290896 # v2
 
-      # 11. Push Docker image to ECR
+      # 12. Push Docker image to ECR
       - name: Push image to Amazon ECR
         if: github.ref == 'refs/heads/main'
         run: |
           docker tag luxe-order:${{ github.sha }} 069916200751.dkr.ecr.ap-south-1.amazonaws.com/luxe-order:${{ github.sha }}
           docker push 069916200751.dkr.ecr.ap-south-1.amazonaws.com/luxe-order:${{ github.sha }}
 
-      # 12. Deploy Order Service to EC2
+      # 13. Deploy Order Service to EC2
       - name: Deploy to AWS EC2 via SSH
         if: github.ref == 'refs/heads/main'
         uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262 # v1.0.3
@@ -112,10 +126,10 @@ jobs:
             # Pull new Order image
             sudo docker pull 069916200751.dkr.ecr.ap-south-1.amazonaws.com/luxe-order:${{ github.sha }}
 
-            # Remove old Order container only
+            # Remove previous Order container only
             sudo docker rm -f luxe-order 2>/dev/null || true
 
-            # Run Order Service on port 8081
+            # Start Order Service on port 8081
             sudo docker run -d \
               --name luxe-order \
               --restart unless-stopped \
