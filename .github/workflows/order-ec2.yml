@@ -39,7 +39,7 @@ jobs:
       - name: Build and test with Maven
         run: mvn -B -f order-service/pom.xml verify
 
-      # 4. SonarCloud analysis and Quality Gate
+
       - name: SonarCloud scan and Quality Gate
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
