@@ -1,3 +1,4 @@
+
 name: ci-cd-luxe-aws-ec2
 
 on:
@@ -54,7 +55,7 @@ jobs:
 
       # 5. Restore OWASP database cache
       - name: Restore OWASP Dependency-Check Cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.m2/repository/org/owasp/dependency-check-data
           key: owasp-nvd-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -101,7 +102,7 @@ jobs:
       # 7. Save OWASP database cache
       - name: Save OWASP Dependency-Check Cache
         if: always()
-        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.m2/repository/org/owasp/dependency-check-data
           key: owasp-nvd-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -113,7 +114,7 @@ jobs:
 
       # 9. Restore Trivy cache
       - name: Restore Trivy Cache
-        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/trivy
           key: trivy-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -133,11 +134,12 @@ jobs:
       # 11. Save Trivy cache
       - name: Save Trivy Cache
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/trivy
           key: trivy-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-           # 12. Configure AWS Credentials using Access Key
+
+      # 12. Configure AWS Credentials
       - name: Configure AWS credentials
         if: github.ref == 'refs/heads/main'
         uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502
@@ -149,14 +151,14 @@ jobs:
       # 13. Verify AWS Identity
       - name: Verify AWS Identity
         if: github.ref == 'refs/heads/main'
-        run: |
-          aws sts get-caller-identity
+        run: aws sts get-caller-identity
 
       # 14. Login to Amazon ECR
       - name: Login to Amazon ECR
         if: github.ref == 'refs/heads/main'
         id: ecr
         uses: aws-actions/amazon-ecr-login@183a1442edf41672e66566b7fc560e297a290896 # v2
+
       # 15. Tag Docker Image
       - name: Tag Docker image
         if: github.ref == 'refs/heads/main'
