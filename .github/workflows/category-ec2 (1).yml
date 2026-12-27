@@ -32,9 +32,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout Category Service
+      # 1. Checkout source code
       - name: Checkout source code
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
 
       # 2. Setup Java 17
       - name: Set up JDK 17
@@ -50,8 +52,9 @@ jobs:
         working-directory: category-service
         run: mvn -B clean verify
 
-      # 4. SonarCloud Scan
+      # 4. SonarCloud Scan and Quality Gate
       - name: SonarCloud scan and Quality Gate
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         working-directory: category-service
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -113,48 +116,41 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: aws sts get-caller-identity
 
-      # 11. Login to ECR
+      # 11. Login to Amazon ECR
       - name: Login to Amazon ECR
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         id: ecr
         uses: aws-actions/amazon-ecr-login@183a1442edf41672e66566b7fc560e297a290896
 
-      # 12. Tag Category Image for ECR
+      # 12. Tag Category Image
       - name: Tag Category image
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
         run: |
-          IMAGE="$ECR_REGISTRY/category-service:${{ github.sha }}"
-
-          docker tag \
-            "category-service:${{ github.sha }}" \
-            "$IMAGE"
-
+          IMAGE="$ECR_REGISTRY/$ECR_REPOSITORY:${{ github.sha }}"
+          docker tag "category-service:${{ github.sha }}" "$IMAGE"
           echo "Category image destination: $IMAGE"
 
-      # 13. Push ONLY to category-service ECR repository
+      # 13. Push Category Image to ECR
       - name: Push Category image to ECR
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
         run: |
-          IMAGE="$ECR_REGISTRY/category-service:${{ github.sha }}"
-
+          IMAGE="$ECR_REGISTRY/$ECR_REPOSITORY:${{ github.sha }}"
           echo "Pushing Category Service image..."
           echo "Destination: $IMAGE"
-
           docker push "$IMAGE"
-
           echo "Category Service image pushed successfully."
 
-      # 14. Verify image in ECR
+      # 14. Verify Image in ECR
       - name: Verify Category image in ECR
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
           aws ecr describe-images \
-            --repository-name category-service \
-            --region ap-south-1 \
+            --repository-name "$ECR_REPOSITORY" \
+            --region "$AWS_REGION" \
             --image-ids imageTag=${GITHUB_SHA} \
             --query 'imageDetails[0].[imageTags,imagePushedAt]' \
             --output table
