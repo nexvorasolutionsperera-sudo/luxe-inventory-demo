@@ -1,25 +1,34 @@
 
-name: ci-cd-luxe-aws-ec2
+name: category-service CI/CD
 
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - 'order-service/**'
-      - '.github/workflows/order-ec2.yml'
+    paths:
+      - 'category-service/**'
+      - '.github/workflows/category-ec2.yml'
 
   pull_request:
-    paths-ignore:
-      - 'order-service/**'
-      - '.github/workflows/order-ec2.yml'
+    branches: [main]
+    paths:
+      - 'category-service/**'
+      - '.github/workflows/category-ec2.yml'
 
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: category-service-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-south-1
+  ECR_REPOSITORY: category-service
+
 jobs:
-  build-scan-deploy:
+  build-scan-push:
     runs-on: ubuntu-latest
 
     steps:
@@ -29,147 +38,118 @@ jobs:
         with:
           fetch-depth: 0
 
-      # 2. Set up Java 17 and Maven cache
+      # 2. Setup Java 17
       - name: Set up JDK 17
         uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
         with:
           distribution: temurin
           java-version: '17'
           cache: maven
+          cache-dependency-path: category-service/pom.xml
 
-      # 3. Build and test
-      - name: Build and test with Maven
-        run: mvn -B clean verify -Ddependency-check.skip=true
+      # 3. Maven Build and Test
+      - name: Build and test
+        working-directory: category-service
+        run: mvn -B clean verify
 
-      # 4. SonarCloud analysis and Quality Gate
+      # 4. SonarCloud Scan and Quality Gate
       - name: SonarCloud scan and Quality Gate
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        working-directory: category-service
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
           mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.2.0.4988:sonar \
-            -Dsonar.projectKey=nexvorasolutionsperera-sudo_luxe-inventory-demo \
+            -Dsonar.projectKey=nexvorasolutionsperera-sudo_luxe-category-service \
             -Dsonar.organization=nexvorasolutionsperera-sudo \
             -Dsonar.host.url=https://sonarcloud.io \
-            -Dsonar.token=$SONAR_TOKEN \
+            -Dsonar.token="$SONAR_TOKEN" \
             -Dsonar.qualitygate.wait=true
 
-      # 5. Restore OWASP database cache
-      - name: Restore OWASP Dependency-Check Cache
-        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4
-        with:
-          path: ~/.m2/repository/org/owasp/dependency-check-data
-          key: owasp-nvd-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            owasp-nvd-${{ runner.os }}-
-
-      # 6. OWASP Dependency-Check with retry
-      - name: OWASP Dependency-Check
-        env:
-          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
-        shell: bash
+      # 5. Build Category Docker Image
+      - name: Build Category Docker image
+        working-directory: category-service
         run: |
-          for attempt in 1 2 3; do
-            echo "OWASP scan attempt $attempt of 3"
+          docker build --pull \
+            -t category-service:${{ github.sha }} .
 
-            mvn -B org.owasp:dependency-check-maven:12.1.1:check \
-              -DfailBuildOnCVSS=7 \
-              -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
-              -DnvdMaxRetryCount=10 \
-              -DnvdApiDelay=6000 \
-              2>&1 | tee dependency-check.log
-
-            RESULT=${PIPESTATUS[0]}
-
-            if [ "$RESULT" -eq 0 ]; then
-              echo "OWASP scan completed successfully."
-              exit 0
-            fi
-
-            if grep -Eq "NVD Returned Status Code: 524|NoDataException: No documents exist|Error updating the NVD Data" dependency-check.log; then
-              if [ "$attempt" -lt 3 ]; then
-                echo "Temporary NVD error. Retrying in 30 seconds..."
-                sleep 30
-              fi
-            else
-              echo "OWASP scan failed. Check the report."
-              exit "$RESULT"
-            fi
-          done
-
-          echo "OWASP scan failed after 3 attempts."
-          exit 1
-
-      # 7. Save OWASP database cache
-      - name: Save OWASP Dependency-Check Cache
-        if: always()
-        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4
-        with:
-          path: ~/.m2/repository/org/owasp/dependency-check-data
-          key: owasp-nvd-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-
-      # 8. Build Docker image
-      - name: Build Docker image
-        run: |
-          docker build -t luxe-inventory-demo:${{ github.sha }} .
-
-      # 9. Restore Trivy cache
+      # 6. Restore Trivy Cache
       - name: Restore Trivy Cache
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4
         with:
           path: ~/.cache/trivy
-          key: trivy-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: trivy-category-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            trivy-${{ runner.os }}-
+            trivy-category-${{ runner.os }}-
 
-      # 10. Trivy image security scan
+      # 7. Trivy Security Scan
       - name: Trivy image security scan
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
         with:
-          image-ref: luxe-inventory-demo:${{ github.sha }}
+          version: v0.69.3
+          image-ref: category-service:${{ github.sha }}
           format: table
           severity: HIGH,CRITICAL
           exit-code: '1'
           ignore-unfixed: true
 
-      # 11. Save Trivy cache
+      # 8. Save Trivy Cache
       - name: Save Trivy Cache
         if: always()
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4
         with:
           path: ~/.cache/trivy
-          key: trivy-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: trivy-category-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-      # 12. Configure AWS Credentials using Access Key
-      - name: Configure AWS credentials
-        if: github.ref == 'refs/heads/main'
-        uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502
+      # 9. Configure AWS Credentials
+      - name: Configure AWS Credentials
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_KEY }}
-          aws-region: ap-south-1
+          aws-region: ${{ env.AWS_REGION }}
 
-      # 13. Verify AWS Identity
+      # 10. Verify AWS Account
       - name: Verify AWS Identity
-        if: github.ref == 'refs/heads/main'
-        run: |
-          aws sts get-caller-identity
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: aws sts get-caller-identity
 
-      # 14. Login to Amazon ECR
+      # 11. Login to Amazon ECR
       - name: Login to Amazon ECR
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         id: ecr
         uses: aws-actions/amazon-ecr-login@183a1442edf41672e66566b7fc560e297a290896 # v2
 
-      # 15. Tag Docker Image
-      - name: Tag Docker image
-        if: github.ref == 'refs/heads/main'
+      # 12. Tag Category Image
+      - name: Tag Category image
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
         run: |
-          IMAGE=${{ steps.ecr.outputs.registry }}/luxe-inventory:${{ github.sha }}
-          docker tag luxe-inventory-demo:${{ github.sha }} "$IMAGE"
+          IMAGE="$ECR_REGISTRY/$ECR_REPOSITORY:${{ github.sha }}"
+          docker tag "category-service:${{ github.sha }}" "$IMAGE"
+          echo "Category image destination: $IMAGE"
 
-      # 16. Push Docker Image to ECR
-      - name: Push Docker image to ECR
-        if: github.ref == 'refs/heads/main'
+      # 13. Push Category Image to ECR
+      - name: Push Category image to ECR
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
         run: |
-          IMAGE=${{ steps.ecr.outputs.registry }}/luxe-inventory:${{ github.sha }}
+          IMAGE="$ECR_REGISTRY/$ECR_REPOSITORY:${{ github.sha }}"
+          echo "Pushing Category Service image..."
+          echo "Destination: $IMAGE"
           docker push "$IMAGE"
+          echo "Category Service image pushed successfully."
+
+      # 14. Verify Image in ECR
+      - name: Verify Category image in ECR
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          aws ecr describe-images \
+            --repository-name "$ECR_REPOSITORY" \
+            --region "$AWS_REGION" \
+            --image-ids imageTag=${GITHUB_SHA} \
+            --query 'imageDetails[0].[imageTags,imagePushedAt]' \
+            --output table
