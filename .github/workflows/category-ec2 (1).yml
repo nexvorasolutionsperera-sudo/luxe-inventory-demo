@@ -50,8 +50,8 @@ jobs:
         run: >
           mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar
           -Dsonar.host.url=https://sonarcloud.io
-          -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
-          -Dsonar.projectKey=${{ vars.CATEGORY_SONAR_PROJECT_KEY }}
+          -Dsonar.organization=${{ vars.nexvorasolutionsperera-sudo }}
+          -Dsonar.projectKey=${{ vars.nexvorasolutionsperera-sudo_luxe-category-service }}
           -Dsonar.qualitygate.wait=true
 
       - name: Build Docker image
