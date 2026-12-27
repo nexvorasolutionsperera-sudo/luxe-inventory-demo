@@ -1,12 +1,19 @@
-
+```yaml
 name: ci-cd-order-aws-ec2
 
 on:
   push:
     branches: [main]
-    paths: ['order-service/**', '.github/workflows/order-ec2.yml']
+    paths:
+      - 'order-service/**'
+      - '.github/workflows/order-ec2.yml'
   pull_request:
-    paths: ['order-service/**', '.github/workflows/order-ec2.yml']
+    paths:
+      - 'order-service/**'
+      - '.github/workflows/order-ec2.yml'
+
+permissions:
+  contents: read
 
 jobs:
   build-scan-deploy:
@@ -37,7 +44,7 @@ jobs:
           key: nvd-${{ github.run_id }}
           restore-keys: nvd-
 
-      # 5. OWASP Dependency-Check
+      # 5. OWASP Dependency Check
       - name: OWASP Dependency-Check
         run: mvn -B -f order-service/pom.xml org.owasp:dependency-check-maven:12.1.1:check -DfailBuildOnCVSS=7 -DnvdApiKeyEnvironmentVariable=NVD_API_KEY -DossindexAnalyzerEnabled=false -DnvdMaxRetryCount=20 -DnvdApiDelay=6000
         env:
@@ -55,7 +62,7 @@ jobs:
       - name: Build Docker image
         run: docker build -t luxe-order:${{ github.sha }} order-service
 
-      # 8. Trivy image security scan
+      # 8. Trivy security scan
       - name: Trivy image security scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -64,7 +71,28 @@ jobs:
           exit-code: '1'
           ignore-unfixed: true
 
-      # 9. Deploy to AWS EC2 via SSH
+      # 9. Configure AWS credentials (Access Key)
+      - name: Configure AWS credentials
+        if: github.ref == 'refs/heads/main'
+        uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_KEY }}
+          aws-region: ap-south-1
+
+      # 10. Login to Amazon ECR
+      - name: Login to Amazon ECR
+        if: github.ref == 'refs/heads/main'
+        uses: aws-actions/amazon-ecr-login@183a1442edf41672e66566b7fc560e297a290896 # v2
+
+      # 11. Tag and push image to ECR
+      - name: Push image to Amazon ECR
+        if: github.ref == 'refs/heads/main'
+        run: |
+          docker tag luxe-order:${{ github.sha }} 069916200751.dkr.ecr.ap-south-1.amazonaws.com/luxe-order:${{ github.sha }}
+          docker push 069916200751.dkr.ecr.ap-south-1.amazonaws.com/luxe-order:${{ github.sha }}
+
+      # 12. Deploy to AWS EC2
       - name: Deploy to AWS EC2 via SSH
         if: github.ref == 'refs/heads/main'
         uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262 # v1.0.3
@@ -74,9 +102,26 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
             set -e
-            cd ~/luxe-inventory-demo
-            git pull origin main
-            sudo docker build -t luxe-order:latest order-service
+
+            # Login to ECR using EC2 IAM Role
+            aws ecr get-login-password --region ap-south-1 | sudo docker login --username AWS --password-stdin 069916200751.dkr.ecr.ap-south-1.amazonaws.com
+
+            # Pull the new image
+            sudo docker pull 069916200751.dkr.ecr.ap-south-1.amazonaws.com/luxe-order:${{ github.sha }}
+
+            # Remove previous Order container
             sudo docker rm -f luxe-order 2>/dev/null || true
-            sudo docker run -d --restart unless-stopped -m 400m -p 8081:8080 --add-host=host.docker.internal:host-gateway -e INVENTORY_URL=http://host.docker.internal:8080 --name luxe-order luxe-order:latest
+
+            # Start new Order container
+            sudo docker run -d \
+              --name luxe-order \
+              --restart unless-stopped \
+              -m 400m \
+              -p 8081:8080 \
+              --add-host=host.docker.internal:host-gateway \
+              -e INVENTORY_URL=http://host.docker.internal:8080 \
+              069916200751.dkr.ecr.ap-south-1.amazonaws.com/luxe-order:${{ github.sha }}
+
+            # Verify containers
             sudo docker ps
+```
