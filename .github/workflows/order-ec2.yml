@@ -1,5 +1,6 @@
 name: ci-cd-order-aws-ec2
-'on':
+
+on:
   push:
     branches:
       - main
@@ -100,7 +101,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: aws-actions/amazon-ecr-login@183a1442edf41672e66566b7fc560e297a290896 # v2
 
-      # 12. Push Docker image to ECR
+      # 12. Push image to Amazon ECR
       - name: Push image to Amazon ECR
         if: github.ref == 'refs/heads/main'
         run: |
