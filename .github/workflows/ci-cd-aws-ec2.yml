@@ -1,5 +1,5 @@
 
-name:ci-cd-aws-ec2.yml
+name: ci-cd-aws-ec2.yml
 
 on:
   push:
