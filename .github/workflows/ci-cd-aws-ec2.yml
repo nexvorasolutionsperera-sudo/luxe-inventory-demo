@@ -1,5 +1,5 @@
 
-name: category-service CI/CD
+name:ci-cd-aws-ec2.yml
 
 on:
   push:
