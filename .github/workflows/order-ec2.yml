@@ -52,7 +52,7 @@ jobs:
             -Dsonar.token=$SONAR_TOKEN \
             -Dsonar.qualitygate.wait=true
 
-      # 5. Restore NVD database
+           # 5. Restore NVD database
       - name: Restore NVD database
         uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
@@ -61,7 +61,7 @@ jobs:
           restore-keys: |
             nvd-${{ runner.os }}-
 
-            # 6. OWASP Dependency Check
+      # 6. OWASP Dependency Check
       - name: OWASP Dependency-Check
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
