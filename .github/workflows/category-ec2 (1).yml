@@ -25,7 +25,6 @@ concurrency:
 
 env:
   AWS_REGION: ap-south-1
-  IMAGE_NAME: category-service
   ECR_REPOSITORY: category-service
 
 jobs:
@@ -33,13 +32,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout source code
+      # 1. Checkout Category Service
       - name: Checkout source code
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          fetch-depth: 0
 
-      # 2. Set up Java 17 and Maven cache
+      # 2. Setup Java 17
       - name: Set up JDK 17
         uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
         with:
@@ -48,12 +45,12 @@ jobs:
           cache: maven
           cache-dependency-path: category-service/pom.xml
 
-      # 3. Build and test
-      - name: Build and test with Maven
+      # 3. Maven Build and Test
+      - name: Build and test
         working-directory: category-service
         run: mvn -B clean verify
 
-      # 4. SonarCloud analysis and Quality Gate
+      # 4. SonarCloud Scan
       - name: SonarCloud scan and Quality Gate
         working-directory: category-service
         env:
@@ -66,13 +63,14 @@ jobs:
             -Dsonar.token="$SONAR_TOKEN" \
             -Dsonar.qualitygate.wait=true
 
-      # 5. Build Docker image
-      - name: Build Docker image
+      # 5. Build Category Docker Image
+      - name: Build Category Docker image
         working-directory: category-service
         run: |
-          docker build --pull -t "$IMAGE_NAME:${{ github.sha }}" .
+          docker build --pull \
+            -t category-service:${{ github.sha }} .
 
-      # 6. Restore Trivy cache
+      # 6. Restore Trivy Cache
       - name: Restore Trivy Cache
         uses: actions/cache/restore@v4
         with:
@@ -81,7 +79,7 @@ jobs:
           restore-keys: |
             trivy-category-${{ runner.os }}-
 
-      # 7. Trivy image security scan
+      # 7. Trivy Security Scan
       - name: Trivy image security scan
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
         with:
@@ -92,7 +90,7 @@ jobs:
           exit-code: '1'
           ignore-unfixed: true
 
-      # 8. Save Trivy cache
+      # 8. Save Trivy Cache
       - name: Save Trivy Cache
         if: always()
         uses: actions/cache/save@v4
@@ -100,7 +98,7 @@ jobs:
           path: ~/.cache/trivy
           key: trivy-category-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-      # 9. Configure AWS credentials
+      # 9. Configure AWS Credentials
       - name: Configure AWS credentials
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502
@@ -108,36 +106,55 @@ jobs:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
-          aws-region: ${{ env.AWS_REGION }}
+          aws-region: ap-south-1
 
-      # 10. Verify AWS identity
+      # 10. Verify AWS Account
       - name: Verify AWS Identity
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: aws sts get-caller-identity
 
-      # 11. Login to Amazon ECR
+      # 11. Login to ECR
       - name: Login to Amazon ECR
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         id: ecr
         uses: aws-actions/amazon-ecr-login@183a1442edf41672e66566b7fc560e297a290896
 
-      # 12. Tag Docker image
-      - name: Tag Docker image
+      # 12. Tag Category Image for ECR
+      - name: Tag Category image
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
         run: |
-          IMAGE="$ECR_REGISTRY/$ECR_REPOSITORY:${{ github.sha }}"
-          docker tag "$IMAGE_NAME:${{ github.sha }}" "$IMAGE"
+          IMAGE="$ECR_REGISTRY/category-service:${{ github.sha }}"
 
-      # 13. Push Docker image to ECR
-      - name: Push Docker image to ECR
+          docker tag \
+            "category-service:${{ github.sha }}" \
+            "$IMAGE"
+
+          echo "Category image destination: $IMAGE"
+
+      # 13. Push ONLY to category-service ECR repository
+      - name: Push Category image to ECR
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
         run: |
-          IMAGE="$ECR_REGISTRY/$ECR_REPOSITORY:${{ github.sha }}"
+          IMAGE="$ECR_REGISTRY/category-service:${{ github.sha }}"
+
+          echo "Pushing Category Service image..."
+          echo "Destination: $IMAGE"
+
           docker push "$IMAGE"
 
-          echo "Successfully pushed Category Service image to ECR."
-          echo "Image: $IMAGE"
+          echo "Category Service image pushed successfully."
+
+      # 14. Verify image in ECR
+      - name: Verify Category image in ECR
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          aws ecr describe-images \
+            --repository-name category-service \
+            --region ap-south-1 \
+            --image-ids imageTag=${GITHUB_SHA} \
+            --query 'imageDetails[0].[imageTags,imagePushedAt]' \
+            --output table
